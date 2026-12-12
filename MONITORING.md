@@ -63,6 +63,16 @@ n'importe quel autre fil de travail sur ce code. Donc :
   "dernière exécution du cron". Un gros écart (nuit calme) n'est donc pas, à
   lui seul, la preuve d'une panne. Piste : heartbeat dédié indépendant des
   positions, ou exposer un health-check/les logs Cloudflare au contrôle.
+- **Point aveugle opérationnel (nouveau, 12/12/2026)** : certaines sessions de
+  contrôle n'ont pas d'accès réseau direct à `vigie-proxy-omega.vercel.app`
+  (sandbox Vercel refusée par le classifieur auto-mode, `WebFetch` exigeant une
+  approbation utilisateur indisponible en session planifiée automatique, accès
+  shell direct bloqué par l'allowlist réseau de la session). Dans ce cas, se
+  rabattre sur : `get_runtime_errors`/`get_runtime_logs` Vercel (erreurs
+  runtime) + lecture du code déployé (`api/helicopters.js`, via le repo local
+  ou `get_deployment_file_contents`) pour vérifier si les bugs connus sont
+  toujours présents, plutôt que de conclure à tort à une impossibilité de
+  contrôler le proxy.
 
 ## Autres pistes d'amélioration non encore codées
 
@@ -86,6 +96,7 @@ n'importe quel autre fil de travail sur ce code. Donc :
 | --- | --- | --- | --- |
 | 2026-12-09 | Anomalie mineure | Supabase : 31 lignes, 5 maj/24h, dernière 2026-12-08 20:20 UTC. Proxy : 200 OK, 50 aéronefs vus, 1 retenu hélico. | Faux positif détecté (voir "État connu" ci-dessus) — non corrigé à ce jour. |
 | 2026-12-11 | Anomalie | Supabase `helico_fleet_positions` : 29 lignes, 19 maj/24h, dernière maj 2026-12-11 04:05:12 UTC (normal — ce timestamp = dernière fois CET hélico vu en vol, pas un heartbeat ; cron Cloudflare confirmé actif en continu jusqu'à 07:20:03 via `events.workersInvocations`, 100% `success`, sous-requêtes adsb.lol/Supabase 100% 2xx). Proxy `/api/helicopters?...dist=108` : 200 OK, 54 aéronefs vus, **4 retenus hélico dont 3 faux positifs confirmés** : `461f5c`/OHLWU (cat. A5 Heavy, sol), `3977db`/FWCGO (cat. A5 Heavy, sol) — bug du 09/12 toujours non corrigé — et `39bcf7`/F-HPHX type H25B (Hawker 800, cat. Inconnu dans le registre) en croisière FL360/Mach 0.788 — **nouveau bug** (préfixe nu `'H'` dans `HELI_TYPES` trop large). Seul `706139` (sol, sans type ni catégorie) reste non tranché. | Filtre proxy toujours en régression sur deux axes distincts (voir "État connu"). Worker/Supabase OK. Recommandation : corriger le repli "type inconnu" (exclure A1-A5) et resserrer le préfixe `'H'` de `HELI_TYPES`. |
+| 2026-12-12 | Anomalie connue (non régressée) | Supabase `helico_fleet_positions` : 35 lignes, 24 maj/24h, dernière maj 2026-12-12 06:05:04 UTC. Cron Cloudflare confirmé actif via `workersInvocationsAdaptive` jusqu'à 07:10:03 UTC inclus (créneaux de 5 min sans trou, 100% `success`, 0 erreur, 3-4 sous-requêtes par cycle) — l'écart de 66 min sur Supabase est normal (dernier hélico vu en vol, pas un heartbeat). Proxy Vercel : **pas d'appel HTTP live possible cette session** (sandbox Vercel refusée par le classifieur auto-mode, `WebFetch` sans approbation disponible en session planifiée, shell direct bloqué par l'allowlist réseau) — voir "Point aveugle opérationnel" ajouté ci-dessus. Repli : 0 erreur runtime Vercel sur `/api/helicopters` (24h), et lecture du code déployé (`api/helicopters.js`, inchangé depuis le commit `7f892ab` du 21/11). | Les deux bugs filtre connus du 09/12 et du 11/12 (repli "type inconnu" sans vérification de `category` ; préfixe nu `'H'` dans `HELI_TYPES` matchant les Hawker H25x) sont **toujours présents dans le code déployé** — non corrigés à ce jour. Recommandation inchangée, désormais répétée sur 3 jours de contrôle : corriger le repli (exclure A1-A5) et resserrer le préfixe `'H'`. |
 
 <!--
 Format d'entrée à ajouter en bas du tableau :
